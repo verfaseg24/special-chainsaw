@@ -1,0 +1,84 @@
+name: Build Custom Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'  # Запускается при создании тега типа v1.0.0
+  workflow_dispatch:  # Можно запустить вручную
+
+jobs:
+  build:
+    name: Build and Release APK
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'adopt'
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.18.3'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build Release APK
+        run: ./gradlew assemblePlayRelease
+
+      - name: Sign APK
+        uses: r0adkll/sign-android-release@v1
+        id: sign_app
+        with:
+          releaseDirectory: app/build/outputs/apk/play/release
+          signingKeyBase64: ${{ secrets.SIGNING_KEY }}
+          alias: ${{ secrets.KEY_ALIAS }}
+          keyStorePassword: ${{ secrets.KEY_STORE_PASSWORD }}
+          keyPassword: ${{ secrets.KEY_PASSWORD }}
+        env:
+          BUILD_TOOLS_VERSION: "34.0.0"
+
+      - name: Rename APK
+        run: |
+          mv ${{steps.sign_app.outputs.signedReleaseFile}} custom-browser-${{ github.ref_name }}.apk
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: custom-browser-${{ github.ref_name }}.apk
+          body: |
+            ## Кастомный браузер DuckDuckGo
+            
+            ### Изменения:
+            - ✅ Поиск по умолчанию: Google
+            - ✅ Автоматическая система прокси (SOCKS/HTTP/HTTPS)
+            
+            ### Установка:
+            1. Скачайте APK файл
+            2. Разрешите установку из неизвестных источников
+            3. Установите приложение
+            
+            ### Технические детали:
+            - Прокси загружаются из: https://github.com/verfaseg24/cuddly-octo-adventure/raw/main/valid_proxies.txt
+            - Автоматическая проверка работоспособности прокси
+            - Fallback на прямое подключение
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload APK as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: custom-browser-apk
+          path: custom-browser-${{ github.ref_name }}.apk

@@ -1,0 +1,51 @@
+name: Build Custom Debug APK
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+  workflow_dispatch:  # Можно запустить вручную
+
+jobs:
+  build:
+    name: Build Debug APK
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'adopt'
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.18.3'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build Debug APK
+        run: ./gradlew assembleInternalDebug
+
+      - name: Find and rename APK
+        run: |
+          APK_PATH=$(find app/build/outputs/apk -name "*debug.apk" | head -n 1)
+          cp "$APK_PATH" custom-browser-debug.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: custom-browser-debug
+          path: custom-browser-debug.apk
+          retention-days: 30
